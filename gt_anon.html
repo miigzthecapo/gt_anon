@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Homelab VPN Isolation</title>
+    <style>
+        :root[data-theme="dark"] {
+            --bg-color: #0f172a;
+            --text-color: #e2e8f0;
+            --accent-color: #3b82f6;
+            --panel-bg: #1e293b;
+            --border-color: #334155;
+            --code-bg: #0b1120;
+            --code-text: #38bdf8;
+            --hover-bg: #2dd4bf;
+            --warning-bg: #2d1b00;
+            --warning-border: #f59e0b;
+            --warning-text: #fcd34d;
+            --tip-bg: #0a1f0f;
+            --tip-border: #22c55e;
+            --tip-text: #86efac;
+        }
+
+        :root[data-theme="light"] {
+            --bg-color: #f8fafc;
+            --text-color: #334155;
+            --accent-color: #2563eb;
+            --panel-bg: #ffffff;
+            --border-color: #e2e8f0;
+            --code-bg: #f1f5f9;
+            --code-text: #0284c7;
+            --hover-bg: #0ea5e9;
+            --warning-bg: #fffbeb;
+            --warning-border: #f59e0b;
+            --warning-text: #92400e;
+            --tip-bg: #f0fdf4;
+            --tip-border: #22c55e;
+            --tip-text: #166534;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            line-height: 1.7;
+            max-width: 920px;
+            margin: 0 auto;
+            padding: 2rem;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        h1 { margin: 0; color: var(--text-color); }
+
+        .intro { margin-bottom: 2rem; font-size: 1.05rem; }
+
+        .theme-toggle {
+            background-color: transparent;
+            color: var(--accent-color);
+            border: 1px solid var(--accent-color);
+            padding: 0.5rem 1rem;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+        .theme-toggle:hover {
+            background-color: var(--accent-color);
+            color: white;
+        }
+
+        .accordion {
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .accordion-header {
+            padding: 1.5rem;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-weight: bold;
+            font-size: 1.15rem;
+            user-select: none;
+        }
+
+        .accordion-header:hover {
+            background-color: rgba(0,0,0,0.05);
+        }
+
+        .accordion-icon {
+            transition: transform 0.3s ease;
+            flex-shrink: 0;
+        }
+
+        .accordion.active .accordion-icon {
+            transform: rotate(180deg);
+        }
+
+        .accordion-content {
+            padding: 0 1.5rem;
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.4s ease-out, padding 0.4s ease;
+            opacity: 0;
+        }
+
+        .accordion.active .accordion-content {
+            padding: 0 1.5rem 1.5rem;
+            opacity: 1;
+            max-height: 9999px;
+        }
+
+        .step-item {
+            display: flex;
+            align-items: flex-start;
+            margin-bottom: 1.8rem;
+            padding: 1rem;
+            border-radius: 6px;
+            transition: background-color 0.2s;
+        }
+
+        .step-item:hover {
+            background-color: rgba(128,128,128,0.05);
+        }
+
+        .step-checkbox {
+            margin-top: 4px;
+            margin-right: 15px;
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+            accent-color: var(--accent-color);
+            flex-shrink: 0;
+        }
+
+        .step-content { flex: 1; }
+        .step-content strong { color: var(--accent-color); }
+
+        .step-title {
+            font-weight: bold;
+            color: var(--accent-color);
+            margin-bottom: 0.4rem;
+            display: block;
+        }
+
+        code {
+            background-color: var(--code-bg);
+            color: var(--code-text);
+            padding: 0.2rem 0.45rem;
+            border-radius: 4px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 0.88em;
+        }
+
+        pre {
+            background-color: var(--code-bg);
+            padding: 1rem;
+            border-radius: 6px;
+            overflow-x: auto;
+            position: relative;
+            margin-top: 0.75rem;
+        }
+        pre code {
+            background-color: transparent;
+            color: var(--code-text);
+            padding: 0;
+            font-size: 0.9em;
+            line-height: 1.6;
+        }
+
+        .copy-btn {
+            position: absolute;
+            top: 0.5rem;
+            right: 0.5rem;
+            background-color: var(--panel-bg);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            padding: 0.2rem 0.6rem;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.8rem;
+        }
+        .copy-btn:hover { background-color: var(--border-color); }
+
+        .inline-copy {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .inline-copy-btn {
+            background-color: transparent;
+            border: 1px solid var(--border-color);
+            color: var(--text-color);
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 0.7rem;
+            padding: 2px 5px;
+        }
+
+        .done-text {
+            text-decoration: line-through;
+            opacity: 0.55;
+        }
+
+        ul, ol {
+            padding-left: 1.4rem;
+            margin: 0.5rem 0;
+        }
+        li { margin-bottom: 0.35rem; }
+
+        .field-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 0.75rem;
+            font-size: 0.93em;
+        }
+        .field-table th, .field-table td {
+            border: 1px solid var(--border-color);
+            padding: 0.5rem 0.75rem;
+            text-align: left;
+        }
+        .field-table th {
+            background-color: rgba(59,130,246,0.1);
+            color: var(--accent-color);
+            font-weight: 600;
+        }
+        .field-table tr:nth-child(even) td {
+            background-color: rgba(128,128,128,0.04);
+        }
+        .field-table code { font-size: 0.85em; }
+
+        .callout {
+            border-radius: 6px;
+            padding: 0.8rem 1rem;
+            margin: 0.9rem 0;
+            font-size: 0.93em;
+            display: flex;
+            gap: 0.6rem;
+            align-items: flex-start;
+        }
+        .callout-icon { flex-shrink: 0; font-size: 1rem; margin-top: 1px; }
+        .callout-body { flex: 1; }
+
+        .callout.warning {
+            background-color: var(--warning-bg);
+            border-left: 3px solid var(--warning-border);
+            color: var(--warning-text);
+        }
+        .callout.tip {
+            background-color: var(--tip-bg);
+            border-left: 3px solid var(--tip-border);
+            color: var(--tip-text);
+        }
+        .callout strong { color: inherit; }
+
+        .conclusion {
+            margin-top: 3rem;
+            padding: 2rem;
+            background-color: var(--panel-bg);
+            border-left: 4px solid var(--accent-color);
+            border-radius: 4px;
+        }
+
+        .phase-intro {
+            margin-bottom: 1.25rem;
+            opacity: 0.9;
+        }
+
+        em { font-style: italic; }
+
+        a { color: var(--accent-color); }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div>
+            <h1>Homelab VPN Isolation</h1>
+            <p style="margin:0; opacity:0.8;">The definitive playbook for zero-contamination browsing.</p>
+        </div>
+        <button class="theme-toggle" onclick="toggleTheme()">Toggle Light/Dark</button>
+    </header>
+
+    <div class="intro">
+        <p>Here is the step-by-step playbook for creating a completely isolated, VPN-routed environment in your homelab. Each phase builds on the last — don't skip ahead or reorder steps.</p>
+        <p>By handling the routing at the pfSense level and isolating the browser session within Proxmox and Docker, you guarantee zero cross-contamination with your main daily driver's cookies, cache, or MAC address.</p>
+        <div class="callout warning">
+            <span class="callout-icon">⚠️</span>
+            <div class="callout-body"><strong>Before you begin:</strong> Know your LAN subnet, your Proxmox host's IP, and which NIC pfSense uses for your LAN interface. You'll reference these repeatedly. The examples throughout use <code>192.168.1.0/24</code> — substitute your own subnet wherever you see it.</div>
+        </div>
+    </div>
+
+    <!-- Phase 1 -->
+    <div class="accordion active">
+        <div class="accordion-header" onclick="toggleAccordion(this)">
+            Phase 1: Establish the ProtonVPN Gateway in pfSense
+            <svg class="accordion-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </div>
+        <div class="accordion-content">
+            <p class="phase-intro">Instead of running a desktop VPN client that could leak, we create a dedicated WireGuard tunnel directly on the router. WireGuard is strongly recommended over OpenVPN: it operates in the kernel, has a much smaller attack surface, and delivers 2–3× the throughput for equivalent hardware.</p>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Get the WireGuard Config from ProtonVPN</span>
+                    Log into <strong>account.proton.me</strong>. Navigate to <em>Downloads → WireGuard configuration</em>. When generating the file, configure it as follows:
+                    <ul>
+                        <li><strong>Platform:</strong> Router</li>
+                        <li><strong>Protocol:</strong> WireGuard (not OpenVPN)</li>
+                        <li><strong>Server:</strong> Choose a server in your preferred country. If you need BitTorrent or P2P traffic, filter for "P2P" servers. Standard servers work fine for browser isolation.</li>
+                        <li><strong>Options:</strong> Enable "NAT-PMP / Port Forwarding" only if you need incoming connections — leave it off for this use case.</li>
+                    </ul>
+                    Download the <code>.conf</code> file. Open it in a text editor — you will extract multiple values from it in the next steps. It will look like this:
+                    <pre><code>[Interface]
+PrivateKey = &lt;YOUR_PRIVATE_KEY&gt;
+Address = 10.2.0.2/32
+DNS = 10.2.0.1
+
+[Peer]
+PublicKey = &lt;SERVER_PUBLIC_KEY&gt;
+AllowedIPs = 0.0.0.0/0
+Endpoint = &lt;SERVER_IP&gt;:51820</code></pre>
+                    Keep this file open — every value in it maps directly to a pfSense field.
+                </div>
+            </div>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Build the WireGuard Tunnel in pfSense</span>
+                    In pfSense, navigate to <em>VPN → WireGuard → Tunnels</em> and click <strong>+ Add Tunnel</strong>. Fill in the fields exactly as follows:
+
+                    <table class="field-table">
+                        <tr><th>pfSense Field</th><th>Value to Enter</th><th>Where it comes from</th></tr>
+                        <tr><td>Description</td><td><code>ProtonVPN</code></td><td>Your choice — used for identification</td></tr>
+                        <tr><td>Listen Port</td><td><code>51820</code></td><td>Standard WireGuard port; leave as-is</td></tr>
+                        <tr><td>Interface Keys → Private Key</td><td>Paste from <code>[Interface] PrivateKey</code></td><td>Your .conf file</td></tr>
+                        <tr><td>Interface Addresses → Address</td><td><code>10.2.0.2/32</code></td><td><code>[Interface] Address</code> in your .conf</td></tr>
+                        <tr><td>MTU</td><td><code>1420</code></td><td>Standard for WireGuard over UDP; prevents fragmentation</td></tr>
+                    </table>
+
+                    Save the tunnel. Then click the <strong>Peers</strong> tab and add a new peer:
+
+                    <table class="field-table">
+                        <tr><th>pfSense Field</th><th>Value to Enter</th><th>Where it comes from</th></tr>
+                        <tr><td>Tunnel</td><td>Select the tunnel you just created</td><td>—</td></tr>
+                        <tr><td>Description</td><td><code>ProtonVPN-Peer</code></td><td>Your choice</td></tr>
+                        <tr><td>Public Key</td><td>Paste from <code>[Peer] PublicKey</code></td><td>Your .conf file</td></tr>
+                        <tr><td>Pre-shared Key</td><td>Leave blank</td><td>ProtonVPN does not use PSKs by default</td></tr>
+                        <tr><td>Allowed IPs</td><td><code>0.0.0.0/0</code></td><td><code>[Peer] AllowedIPs</code> — routes all traffic through the tunnel</td></tr>
+                        <tr><td>Endpoint</td><td>Paste the IP from <code>[Peer] Endpoint</code></td><td>Your .conf file (IP portion only, without the port)</td></tr>
+                        <tr><td>Endpoint Port</td><td><code>51820</code></td><td>Port portion of <code>[Peer] Endpoint</code></td></tr>
+                        <tr><td>Keep Alive</td><td><code>25</code></td><td>Sends a keepalive packet every 25s to maintain the tunnel through NAT</td></tr>
+                    </table>
+
+                    <div class="callout warning">
+                        <span class="callout-icon">⚠️</span>
+                        <div class="callout-body">Do <strong>not</strong> enable "Dynamic Endpoint" unless the ProtonVPN server has a dynamic IP, which it doesn't. Leaving it enabled can cause the tunnel to drop.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Assign and Enable the WireGuard Interface</span>
+                    Navigate to <em>Interfaces → Assignments</em>. In the "Available network ports" dropdown at the bottom, you should see an entry like <code>tun_wg0</code> (or <code>tun_wg1</code> if you have multiple tunnels). Click <strong>+ Add</strong>.
+
+                    Now click the newly assigned interface (it will appear as <code>OPT1</code> or similar) to edit it:
+                    <table class="field-table">
+                        <tr><th>Field</th><th>Value</th><th>Why</th></tr>
+                        <tr><td>Enable</td><td>✅ Checked</td><td>The interface is disabled by default</td></tr>
+                        <tr><td>Description</td><td><code>PROTON_VPN</code></td><td>This name will appear throughout pfSense — keep it consistent</td></tr>
+                        <tr><td>IPv4 Configuration Type</td><td><strong>None</strong></td><td>The WireGuard tunnel manages its own addressing; do NOT set Static or DHCP here</td></tr>
+                        <tr><td>IPv6 Configuration Type</td><td><strong>None</strong></td><td>Same reason; IPv6 on VPN tunnels requires separate configuration</td></tr>
+                        <tr><td>Block Private Networks</td><td>❌ Unchecked</td><td>The VPN peer uses RFC1918 addresses — blocking them will break the tunnel</td></tr>
+                    </table>
+                    Save and Apply Changes.
+                </div>
+            </div>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Configure Outbound NAT</span>
+                    Navigate to <em>Firewall → NAT → Outbound</em>. At the top, change the mode from <strong>Automatic</strong> to <strong>Hybrid Outbound NAT</strong> and click Save.
+
+                    <div class="callout tip">
+                        <span class="callout-icon">💡</span>
+                        <div class="callout-body"><strong>Why Hybrid, not Manual?</strong> Hybrid mode preserves all the automatic rules that keep your normal LAN traffic working, while letting you add custom rules on top. Manual would require you to recreate all default rules yourself.</div>
+                    </div>
+
+                    Click <strong>+ Add</strong> to create a new mapping at the top of the list:
+                    <table class="field-table">
+                        <tr><th>Field</th><th>Value</th><th>Notes</th></tr>
+                        <tr><td>Interface</td><td><code>PROTON_VPN</code></td><td>The interface you just created</td></tr>
+                        <tr><td>Address Family</td><td>IPv4</td><td>—</td></tr>
+                        <tr><td>Protocol</td><td>any</td><td>—</td></tr>
+                        <tr><td>Source</td><td>Network → <code>192.168.1.50/32</code></td><td>Your burner IP — the single host that will use the VPN. Use /32 for a single IP.</td></tr>
+                        <tr><td>Destination</td><td>any</td><td>—</td></tr>
+                        <tr><td>Translation → Address</td><td><strong>Interface Address</strong></td><td>This causes pfSense to NAT the burner traffic using the WireGuard tunnel's own IP (10.2.0.2), which is what ProtonVPN expects to see</td></tr>
+                        <tr><td>Static Port</td><td>❌ Unchecked</td><td>Leave off; static port is only needed for VoIP/gaming</td></tr>
+                        <tr><td>Description</td><td><code>Burner → ProtonVPN</code></td><td>—</td></tr>
+                    </table>
+                    Save and Apply. This rule must appear <strong>above</strong> any existing automatic rules for the same source range in the list — Hybrid NAT processes rules top-down.
+                </div>
+            </div>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Create the Gateway & Verify the Tunnel is Up</span>
+                    Navigate to <em>System → Routing → Gateways</em>. After assigning the PROTON_VPN interface, pfSense may have auto-created a gateway entry. If it exists, edit it to verify these settings. If it does not exist, click <strong>+ Add</strong>:
+                    <table class="field-table">
+                        <tr><th>Field</th><th>Value</th><th>Notes</th></tr>
+                        <tr><td>Interface</td><td><code>PROTON_VPN</code></td><td>—</td></tr>
+                        <tr><td>Name</td><td><code>PROTON_VPN_GW</code></td><td>You'll reference this exact name in the policy routing rule</td></tr>
+                        <tr><td>Gateway IP</td><td>The server IP from <code>[Peer] Endpoint</code></td><td>This is the WireGuard peer, not a local IP</td></tr>
+                        <tr><td>Gateway Monitoring IP</td><td><code>10.2.0.1</code></td><td>The VPN DNS server. pfSense will ping this IP to determine if the tunnel is alive.</td></tr>
+                        <tr><td>Disable Gateway Monitoring</td><td>❌ Unchecked</td><td>Keep monitoring on — this is what triggers the kill switch behavior when the VPN drops</td></tr>
+                    </table>
+
+                    After saving, go to <em>Status → WireGuard</em>. The peer should show a "Last Handshake" time within the last 2 minutes and a rising "Transfer" byte count. If it shows "Never", double-check your Public Key and Endpoint.
+                </div>
+            </div>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Build the Kill Switch Firewall Rule</span>
+                    The kill switch is a firewall rule that prevents your burner IP from ever falling back to your real WAN connection if the VPN drops. Navigate to <em>Firewall → Rules → LAN</em> (or your relevant VLAN).
+
+                    You will create <strong>two rules</strong> for the burner IP — order matters critically. Rules are evaluated top-to-bottom, first match wins.
+
+                    <strong>Rule 1 (top) — Allow burner traffic to VPN only:</strong> This is the policy route rule created in Phase 3 — it forces burner traffic through the VPN gateway.
+
+                    <strong>Rule 2 (directly below Rule 1) — Block burner traffic to WAN:</strong> Click <strong>+ Add</strong>:
+                    <table class="field-table">
+                        <tr><th>Field</th><th>Value</th><th>Notes</th></tr>
+                        <tr><td>Action</td><td><strong>Block</strong></td><td>Silently drops packets (vs Reject which sends an RST)</td></tr>
+                        <tr><td>Interface</td><td>LAN</td><td>—</td></tr>
+                        <tr><td>Protocol</td><td>any</td><td>—</td></tr>
+                        <tr><td>Source</td><td>Single host → <code>192.168.1.50</code></td><td>The burner IP</td></tr>
+                        <tr><td>Destination</td><td>any</td><td>Block everything — the VPN pass rule above handles legitimate traffic</td></tr>
+                        <tr><td>Description</td><td><code>Kill Switch — block burner if VPN down</code></td><td>—</td></tr>
+                    </table>
+                    <div class="callout warning">
+                        <span class="callout-icon">⚠️</span>
+                        <div class="callout-body">If the Block rule is above the Pass rule, <strong>all</strong> burner traffic will be silently dropped. Rule order is everything. The Pass (VPN) rule must be first, the Block rule directly below it.</div>
+                    </div>
+                    Save and Apply Changes.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Phase 2 -->
+    <div class="accordion">
+        <div class="accordion-header" onclick="toggleAccordion(this)">
+            Phase 2: DNS Leak Prevention
+            <svg class="accordion-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </div>
+        <div class="accordion-content">
+            <p class="phase-intro">Even if your burner IP routes all traffic through the VPN, DNS queries are the most common leakage vector. If the container resolves names through your Pi-hole (which forwards to your ISP), your ISP can see every domain you visit. This phase eliminates that attack surface entirely by forcing DNS through the VPN's own resolver.</p>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Find Your VPN's DNS Server IP</span>
+                    Open your ProtonVPN <code>.conf</code> file. Look for the <code>DNS =</code> line inside the <code>[Interface]</code> block:
+                    <pre><code>[Interface]
+...
+DNS = 10.2.0.1   ← this is the value you need</code></pre>
+                    <div class="callout warning">
+                        <span class="callout-icon">⚠️</span>
+                        <div class="callout-body"><strong>This IP varies by server and region.</strong> The value <code>10.2.0.1</code> is common but not universal — always read it from your specific config file. If you regenerate the config for a different server, re-check this value.</div>
+                    </div>
+                    Note this IP: <span class="inline-copy">
+                        <code>10.2.0.1</code>
+                        <button class="inline-copy-btn" onclick="copyText('10.2.0.1', this)">Copy</button>
+                    </span>. You will use it in the Docker Compose file and the NAT rule below.
+                </div>
+            </div>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Create a DNS Hijack Rule via NAT Port Forward</span>
+                    This rule intercepts <em>any</em> DNS query sent from your burner IP — including hard-coded DNS servers inside the container — and redirects it to the ProtonVPN DNS resolver before it can exit the VPN tunnel to an unintended server.
+
+                    Navigate to <em>Firewall → NAT → Port Forward</em> and click <strong>+ Add</strong>:
+
+                    <table class="field-table">
+                        <tr><th>Field</th><th>Value</th><th>Notes</th></tr>
+                        <tr><td>Interface</td><td>LAN</td><td>The interface your Proxmox host is on</td></tr>
+                        <tr><td>Address Family</td><td>IPv4</td><td>—</td></tr>
+                        <tr><td>Protocol</td><td><strong>TCP/UDP</strong></td><td>DNS uses UDP 53 primarily, but TCP 53 is used for large responses — cover both</td></tr>
+                        <tr><td>Source</td><td>Single host → <code>192.168.1.50</code></td><td>The burner IP alias. Only redirect DNS from this specific host.</td></tr>
+                        <tr><td>Source Port</td><td>any</td><td>—</td></tr>
+                        <tr><td>Destination</td><td><strong>any</strong></td><td>Intercepts queries regardless of which DNS server the container tries to reach</td></tr>
+                        <tr><td>Destination Port</td><td><code>53</code></td><td>Standard DNS port</td></tr>
+                        <tr><td>Redirect Target IP</td><td><code>10.2.0.1</code></td><td>Your VPN DNS server from above</td></tr>
+                        <tr><td>Redirect Target Port</td><td><code>53</code></td><td>—</td></tr>
+                        <tr><td>Description</td><td><code>Hijack DNS for Burner IP → VPN DNS</code></td><td>—</td></tr>
+                        <tr><td>Filter rule association</td><td><strong>Add associated filter rule</strong></td><td>This auto-creates the firewall PASS rule needed to allow the redirected traffic. Don't skip this.</td></tr>
+                    </table>
+
+                    <div class="callout tip">
+                        <span class="callout-icon">💡</span>
+                        <div class="callout-body">After saving, pfSense will automatically add a matching entry in <em>Firewall → Rules → LAN</em> that permits the redirected DNS traffic. You should not need to add anything manually.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Phase 3 -->
+    <div class="accordion">
+        <div class="accordion-header" onclick="toggleAccordion(this)">
+            Phase 3: Policy Routing
+            <svg class="accordion-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </div>
+        <div class="accordion-content">
+            <p class="phase-intro">Policy-based routing tells pfSense to make a routing decision based on the <em>source</em> IP, overriding the default routing table. Only your burner IP gets forced through the ProtonVPN gateway — the rest of your network is completely unaffected.</p>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Create the Burner IP Alias</span>
+                    Navigate to <em>Firewall → Aliases</em> and click <strong>+ Add</strong>:
+                    <table class="field-table">
+                        <tr><th>Field</th><th>Value</th><th>Notes</th></tr>
+                        <tr><td>Name</td><td><code>BURNER_IP</code></td><td>No spaces or special characters — this name will be used in firewall rules</td></tr>
+                        <tr><td>Type</td><td><strong>Host(s)</strong></td><td>Not "Network" — you are aliasing a single host, not a subnet</td></tr>
+                        <tr><td>IP or FQDN</td><td><code>192.168.1.50</code></td><td>An unused static IP on your LAN. Verify it's not in your DHCP pool range to prevent conflicts.</td></tr>
+                        <tr><td>Description</td><td><code>Burner browser container IP</code></td><td>—</td></tr>
+                    </table>
+                    Save. Aliases are applied immediately — no separate Apply step needed.
+
+                    <div class="callout tip">
+                        <span class="callout-icon">💡</span>
+                        <div class="callout-body">To verify <code>192.168.1.50</code> is not in your DHCP pool: check <em>Services → DHCP Server → LAN</em> and confirm the "Range" fields do not include .50. If they do, pick a different IP (e.g., .200 or higher) and use it consistently everywhere in this guide.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Create the Policy Routing Firewall Rule</span>
+                    Navigate to <em>Firewall → Rules → LAN</em>. Click <strong>+ Add</strong> to add a rule to the <strong>top</strong> of the list. This is the most important placement detail — pfSense rules are first-match wins. If a more general "allow LAN to any" rule fires first, the gateway override is ignored.
+
+                    <table class="field-table">
+                        <tr><th>Field</th><th>Value</th><th>Notes</th></tr>
+                        <tr><td>Action</td><td><strong>Pass</strong></td><td>—</td></tr>
+                        <tr><td>Interface</td><td>LAN</td><td>—</td></tr>
+                        <tr><td>Address Family</td><td>IPv4</td><td>—</td></tr>
+                        <tr><td>Protocol</td><td>any</td><td>—</td></tr>
+                        <tr><td>Source</td><td>Single host or alias → <code>BURNER_IP</code></td><td>Use the alias you created above</td></tr>
+                        <tr><td>Destination</td><td>any</td><td>—</td></tr>
+                        <tr><td>Description</td><td><code>Route Burner via ProtonVPN</code></td><td>—</td></tr>
+                    </table>
+
+                    Before saving, expand <strong>Advanced Options</strong> (scroll to the bottom of the rule editor):
+                    <table class="field-table">
+                        <tr><th>Advanced Field</th><th>Value</th><th>Why</th></tr>
+                        <tr><td>Gateway</td><td><code>PROTON_VPN_GW</code></td><td>This is the policy routing override — the core of this entire setup. Without this set, traffic routes normally via WAN.</td></tr>
+                        <tr><td>Allow IP options</td><td>Leave unchecked</td><td>—</td></tr>
+                        <tr><td>Disable reply-to</td><td>✅ <strong>Check this</strong></td><td>Prevents pfSense from sending return traffic back out the wrong interface. Without this, asymmetric routing can break TCP connections.</td></tr>
+                    </table>
+                    Save and Apply Changes. Then drag this rule to the very top of the LAN rules list if it wasn't added there by default.
+
+                    <div class="callout warning">
+                        <span class="callout-icon">⚠️</span>
+                        <div class="callout-body"><strong>State table caveat:</strong> Existing TCP connections from the burner IP at the time you add this rule may continue using the old WAN route until their state expires. After adding the rule, restart the container to force new connections.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Phase 4 -->
+    <div class="accordion">
+        <div class="accordion-header" onclick="toggleAccordion(this)">
+            Phase 4: Spin Up the Isolated Docker Browser
+            <svg class="accordion-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </div>
+        <div class="accordion-content">
+            <p class="phase-intro">Instead of an Incognito tab, we deploy a fully self-contained browser inside a Docker container using a <code>macvlan</code> network. This gives the container its own MAC address and its own IP on your LAN — from pfSense's perspective, it looks like a completely separate physical device, which is exactly what we need for the policy routing to work.</p>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Understand macvlan — Key Caveats Before You Start</span>
+                    <strong>macvlan is not a bridge.</strong> Unlike a standard Docker bridge network, macvlan attaches the container directly to your physical NIC at Layer 2. This has two important consequences:
+                    <ol>
+                        <li><strong>The container cannot communicate back to the Docker host directly.</strong> This is a kernel limitation of macvlan. You can access the container from other machines on your LAN or from within the container itself, but the Proxmox host and the container will not be able to reach each other by default. This is fine for our purposes — pfSense handles all routing.</li>
+                        <li><strong>Your host NIC must support promiscuous mode.</strong> Most physical NICs do. Virtual NICs in Proxmox VMs may need promiscuous mode enabled at the Proxmox host level (set on the bridge in Proxmox, not inside the VM).</li>
+                    </ol>
+                    <div class="callout tip">
+                        <span class="callout-icon">💡</span>
+                        <div class="callout-body">If you are running Docker inside a Proxmox <strong>VM</strong> (rather than an LXC), go to the Proxmox web UI → select the VM → Hardware → Network Device → and enable the <strong>"Promiscuous Mode"</strong> checkbox. Without this, macvlan packets from the container will be silently dropped at the Proxmox bridge layer.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Find Your Host's Network Interface Name</span>
+                    SSH into your Docker host. Run:
+                    <pre><button class="copy-btn" onclick="copyPreBlock(this)">Copy</button><code>ip route | grep default</code></pre>
+                    The output will look something like:
+                    <pre><code>default via 192.168.1.1 dev eth0 proto dhcp</code></pre>
+                    The interface name (e.g., <code>eth0</code>, <code>ens18</code>, <code>enp2s0</code>) is what you need for the <code>parent:</code> field in the Compose file. <strong>Do not blindly use <code>eth0</code></strong> — interface names vary by host OS, kernel version, and whether you're in a VM.
+
+                    Also check your current user's UID/GID for the PUID/PGID fields:
+                    <pre><button class="copy-btn" onclick="copyPreBlock(this)">Copy</button><code>id</code></pre>
+                    Output: <code>uid=1000(youruser) gid=1000(youruser) groups=...</code>. Use those numeric values.
+                </div>
+            </div>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Choose Your Browser Image</span>
+                    Two well-maintained options:
+                    <ul>
+                        <li><code>lscr.io/linuxserver/firefox:latest</code> — accessed via <strong>port 3000</strong> (HTTP, noVNC). Good for most use cases.</li>
+                        <li><code>kasmweb/chromium:1.15.0</code> — accessed via <strong>port 6901</strong> (HTTPS, requires accepting a self-signed cert). More hardened environment, better fingerprinting resistance.</li>
+                    </ul>
+                    The Compose file below uses LinuxServer Firefox. To switch to Kasm Chromium, replace the <code>image:</code> line and change port <code>3000</code> to <code>6901</code>.
+                </div>
+            </div>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Create the Docker Compose File</span>
+                    On your Docker host, create a new directory and a <code>compose.yaml</code> file:
+                    <pre><button class="copy-btn" onclick="copyPreBlock(this)">Copy</button><code>mkdir ~/burner-browser && cd ~/burner-browser
+nano compose.yaml</code></pre>
+                    Paste the following, substituting your real values for the highlighted fields:
+                    <pre><button class="copy-btn" onclick="copyPreBlock(this)">Copy</button><code id="docker-compose-code">services:
+  firefox:
+    image: lscr.io/linuxserver/firefox:latest
+    container_name: burner_browser
+    environment:
+      - PUID=1000          # Replace with your uid from `id`
+      - PGID=1000          # Replace with your gid from `id`
+      - TZ=Etc/UTC         # Set to your timezone e.g. America/New_York
+    networks:
+      macvlan_net:
+        ipv4_address: 192.168.1.50  # Must match BURNER_IP alias in pfSense
+    dns:
+      - 10.2.0.1           # ProtonVPN DNS from your .conf file
+    # NOTE: With macvlan, do NOT use "ports:" — you access the container
+    # directly via its IP (192.168.1.50:3000), not via the host IP.
+    restart: unless-stopped
+    # Optional: limits resource usage
+    mem_limit: 2g
+    cpus: 2
+
+networks:
+  macvlan_net:
+    driver: macvlan
+    driver_opts:
+      parent: eth0         # ← Replace with your interface from `ip route`
+    ipam:
+      config:
+        - subnet: 192.168.1.0/24
+          gateway: 192.168.1.1  # ← Your pfSense LAN IP</code></pre>
+
+                    <div class="callout warning">
+                        <span class="callout-icon">⚠️</span>
+                        <div class="callout-body"><strong>Do not add a <code>ports:</code> section.</strong> With macvlan, the container has its own IP on the LAN. Port mapping (<code>host_port:container_port</code>) is a bridge networking concept and will be ignored or cause errors with macvlan. Access the container directly at <code>http://192.168.1.50:3000</code>.</div>
+                    </div>
+
+                    <div class="callout tip">
+                        <span class="callout-icon">💡</span>
+                        <div class="callout-body"><strong>macvlan network already exists?</strong> If you get an error like "network already exists" on startup, the macvlan network may have been created with different settings. Run <code>docker network ls</code> and <code>docker network rm macvlan_net</code> to remove the old one, then retry.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Start the Container</span>
+                    <pre><button class="copy-btn" onclick="copyPreBlock(this)">Copy</button><code>docker compose up -d</code></pre>
+                    Watch the startup logs for errors:
+                    <pre><button class="copy-btn" onclick="copyPreBlock(this)">Copy</button><code>docker compose logs -f</code></pre>
+                    A healthy start shows the LinuxServer init completing with no errors. The Firefox UI takes about 15–20 seconds to initialize on first boot.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Phase 5 -->
+    <div class="accordion">
+        <div class="accordion-header" onclick="toggleAccordion(this)">
+            Phase 5: Verification & Execution
+            <svg class="accordion-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </div>
+        <div class="accordion-content">
+            <p class="phase-intro">Do not skip verification. A misconfigured kill switch or a DNS leak can silently expose you while appearing to work. Run every check below before trusting this environment with any sensitive session.</p>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Access the Containerized Browser</span>
+                    From any machine on your LAN (not the Docker host itself, due to macvlan host isolation), open a browser and navigate to:
+                    <pre><code>http://192.168.1.50:3000</code></pre>
+                    You should see a full desktop Firefox browser running inside a noVNC web interface. If the page doesn't load, check:
+                    <ul>
+                        <li><code>docker compose ps</code> — is the container in "Up" state?</li>
+                        <li>Can you ping <code>192.168.1.50</code> from another LAN machine? If not, the macvlan interface is not getting traffic — check Proxmox promiscuous mode.</li>
+                        <li>Is the container getting its IP? Run <code>docker inspect burner_browser | grep IPAddress</code></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Verify VPN IP and DNS (No Leaks)</span>
+                    Inside the containerized Firefox, navigate to <a href="https://ipleak.net" target="_blank">ipleak.net</a>. Verify all of the following:
+                    <ul>
+                        <li>✅ <strong>Your IP address</strong> shows a ProtonVPN endpoint address, <strong>not</strong> your real ISP IP.</li>
+                        <li>✅ <strong>DNS Addresses</strong> section shows ProtonVPN-owned servers only. If you see servers from your ISP or your Pi-hole's upstream resolvers, you have a DNS leak — revisit Phase 2.</li>
+                        <li>✅ <strong>No WebRTC leak</strong> — the page may show a WebRTC section; it should either show nothing or the same VPN IP.</li>
+                    </ul>
+                    <div class="callout warning">
+                        <span class="callout-icon">⚠️</span>
+                        <div class="callout-body">If ipleak.net shows your real IP, the policy routing rule is not matching. Check: (1) Is the rule at the very top of the LAN rules list? (2) Is the gateway set in Advanced Options? (3) Does the Source in the rule exactly match <code>192.168.1.50</code>? Try clearing the pfSense state table under <em>Diagnostics → States → Reset States</em> to force new connections.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Test the Kill Switch</span>
+                    This confirms traffic is fully blocked if the VPN goes down — not silently rerouted via your real WAN.
+                    <ol>
+                        <li>In the containerized browser, start loading a page (e.g., <a href="https://ipleak.net" target="_blank">ipleak.net</a> in a loop or a <code>ping</code> from a terminal).</li>
+                        <li>In pfSense, go to <em>VPN → WireGuard → Tunnels</em> and click <strong>Disable</strong> on your ProtonVPN tunnel.</li>
+                        <li>Within seconds, all internet access from the container should stop. The browser should show connection errors — not fall back to your real IP.</li>
+                        <li>Re-enable the tunnel. Traffic should resume once the WireGuard handshake re-establishes (usually within 30 seconds).</li>
+                    </ol>
+                    <div class="callout tip">
+                        <span class="callout-icon">💡</span>
+                        <div class="callout-body">If traffic falls back to your real WAN instead of dropping, the kill switch Block rule is not in place or is in the wrong position. Re-check the rule order in Phase 1, Step 5.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Execute Your Tasks</span>
+                    Your environment is verified. Proceed with your session:
+                    <ul>
+                        <li>Use an email alias service (SimpleLogin, AnonAddy, or a Gmail <code>+address</code>) — never your primary email address.</li>
+                        <li>Avoid logging into any account you use on your real browser, even "just to check something."</li>
+                        <li>Treat the container as fully disposable — anything you do inside it should be assumable by an adversary who sees the VPN exit node's traffic.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="step-item">
+                <input type="checkbox" class="step-checkbox" onchange="toggleDone(this)">
+                <div class="step-content">
+                    <span class="step-title">Teardown After Use</span>
+                    When your session is complete, destroy the container entirely to clear all cookies, cached data, and session storage:
+                    <pre><button class="copy-btn" onclick="copyPreBlock(this)">Copy</button><code>cd ~/burner-browser
+docker compose down
+docker volume prune -f   # Remove any anonymous volumes created by the container</code></pre>
+                    On your next use, <code>docker compose up -d</code> will spin up a clean, stateless instance. The policy routing and DNS rules in pfSense remain in place permanently — only the container itself is ephemeral.
+
+                    <div class="callout tip">
+                        <span class="callout-icon">💡</span>
+                        <div class="callout-body">If you want a persistent home directory between sessions (e.g., to save bookmarks), add a named volume mount: <code>- ./config:/config</code> under the service's <code>volumes:</code> key. Be aware this reintroduces some persistence — weigh the tradeoff for your threat model.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="conclusion">
+        <h3>Conclusion</h3>
+        <p>By following these steps, you have successfully decoupled a specific browsing activity from your main network identity. The combination of pfSense policy routing, WireGuard tunnel gateway override, DNS hijacking via NAT, macvlan Docker networking, and a properly ordered kill switch rule provides a robust burner environment.</p>
+        <p><strong>The security chain, layer by layer:</strong></p>
+        <ol style="margin-top:0.5rem;">
+            <li><strong>pfSense policy rule</strong> forces the burner IP through the VPN gateway — no manual VPN client needed.</li>
+            <li><strong>Outbound NAT</strong> correctly translates the burner's traffic so ProtonVPN accepts it.</li>
+            <li><strong>DNS hijack rule</strong> ensures even hard-coded DNS servers inside the container are redirected to the VPN resolver.</li>
+            <li><strong>Kill switch Block rule</strong> guarantees traffic drops entirely if the VPN tunnel goes down — no fallback to your real ISP.</li>
+            <li><strong>macvlan container</strong> provides a separate MAC address, ephemeral storage, and full process isolation from your host.</li>
+        </ol>
+        <p style="margin-top:1rem;"><strong>Remember:</strong> Tear down the container after each session (<code>docker compose down</code>) to start with a clean slate. The pfSense rules persist indefinitely and will be ready for your next use.</p>
+    </div>
+
+    <script>
+        function toggleTheme() {
+            const html = document.documentElement;
+            const currentTheme = html.getAttribute('data-theme');
+            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+            html.setAttribute('data-theme', newTheme);
+        }
+
+        function toggleAccordion(element) {
+            const accordion = element.parentElement;
+            accordion.classList.toggle('active');
+        }
+
+        function toggleDone(checkbox) {
+            const content = checkbox.nextElementSibling;
+            if (checkbox.checked) {
+                content.classList.add('done-text');
+            } else {
+                content.classList.remove('done-text');
+            }
+        }
+
+        function copyPreBlock(btn) {
+            // Skip the button itself and grab the code element's text
+            const pre = btn.closest('pre');
+            const codeEl = pre.querySelector('code');
+            const text = codeEl ? codeEl.innerText : pre.innerText;
+            navigator.clipboard.writeText(text).then(() => {
+                const originalText = btn.innerText;
+                btn.innerText = "Copied!";
+                setTimeout(() => { btn.innerText = originalText; }, 2000);
+            });
+        }
+
+        function copyText(text, btn) {
+            navigator.clipboard.writeText(text).then(() => {
+                const originalText = btn.innerText;
+                btn.innerText = "Copied!";
+                setTimeout(() => { btn.innerText = originalText; }, 2000);
+            });
+        }
+    </script>
+</body>
+</html>
